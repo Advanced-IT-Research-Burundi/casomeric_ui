@@ -5,7 +5,7 @@
 
       <div class="d-flex gap-2">
         <router-link to="/remboursements/mensuel" class="btn btn-primary">
-          <i class="fas fa-calendar me-2"></i>Remboursements mensuelles
+          <i class="fas fa-calendar me-2"></i>Lignes des fichiers importés
         </router-link>
       </div>
       <div class="d-flex gap-2">
@@ -36,6 +36,14 @@
         @page-change="handlePageChange"
         @per-page-change="handlePerPageChange"
       >
+        <template #column-source="{ value }">
+          <span class="badge" :class="value === 'importation' ? 'bg-info text-dark' : 'bg-secondary'">
+            {{ value === "importation" ? "Importation" : "Saisie" }}
+          </span>
+        </template>
+        <template #column-penalite="{ value }">
+          <span :class="{ 'text-danger fw-semibold': Number(value) > 0 }">{{ formatBif(value) }}</span>
+        </template>
         <template #actions="{ item }">
           <div class="btn-group">
             <button
@@ -98,7 +106,10 @@
               </p>
               <p>
                 <strong>Montant à payer:</strong>
-                {{ selectedRemboursement.montant_prevu }} BIF
+                {{ formatBif(selectedRemboursement.reste_du ?? selectedRemboursement.montant_prevu) }}
+                <small v-if="Number(selectedRemboursement.penalite) > 0" class="text-danger d-block">
+                  dont pénalité de retard : {{ formatBif(selectedRemboursement.penalite) }}
+                </small>
               </p>
               <p>
                 <strong>N° Échéance:</strong>
@@ -198,7 +209,11 @@ const columns = [
   },
   { key: "statut", label: "Statut", sortable: true, filterable: true },
   { key: "penalite", label: "Pénalité", sortable: true, filterable: true },
+  { key: "source", label: "Source", filterable: true },
 ];
+
+const formatBif = (v) =>
+  `${new Intl.NumberFormat("fr-FR").format(Math.round(Number(v) || 0))} BIF`;
 
 const fetchRemboursements = async () => {
   loading.value = true;
@@ -290,8 +305,7 @@ const confirmApprove = async () => {
     loading.value = true;
     const formData = new FormData();
     formData.append("preuve_paiement", preuveFile.value);
-    // Optionally add other fields expected by the backend
-    formData.append("montant_paye", selectedRemboursement.value.montant_prevu);
+    // Sans montant, l'API paie tout ce qui reste dû sur l'échéance (pénalité comprise).
 
     await api.post(
       `/remboursements/${selectedRemboursement.value.id}/approve`,

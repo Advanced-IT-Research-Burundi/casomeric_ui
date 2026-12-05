@@ -7,7 +7,7 @@
         class="btn btn-primary"
         v-if="auth.hasAnyRole('admin')"
       >
-        <i class="fas fa-list me-2"></i>Toutes les cotisations Mensuelles
+        <i class="fas fa-list me-2"></i>Lignes des fichiers importés
       </router-link>
       <router-link
         to="/contributions/add"
@@ -16,6 +16,19 @@
       >
         <i class="fas fa-plus me-2"></i>Ajouter une cotisation
       </router-link>
+    </div>
+
+    <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Source des cotisations">
+      <button
+        v-for="option in sourceOptions"
+        :key="option.value"
+        type="button"
+        class="btn"
+        :class="source === option.value ? 'btn-primary' : 'btn-outline-primary'"
+        @click="changeSource(option.value)"
+      >
+        {{ option.label }}
+      </button>
     </div>
 
     <div class="card">
@@ -38,6 +51,11 @@
         @page-change="handlePageChange"
         @per-page-change="handlePerPageChange"
       >
+        <template #column-source="{ value }">
+          <span class="badge" :class="value === 'importation' ? 'bg-info text-dark' : 'bg-secondary'">
+            {{ value === "importation" ? "Importation" : "Saisie" }}
+          </span>
+        </template>
         <template #column-statut="{ value }">
           <span class="badge rounded-1" :class="getClassByStatut(value)">
             {{ ucFirst(value) }}
@@ -70,9 +88,23 @@ const queryParams = ref({
   filters: {},
 });
 
+// Imported and entered cotisations are shown together; "source" tells them apart.
+const source = ref("");
+const sourceOptions = [
+  { value: "", label: "Toutes" },
+  { value: "importation", label: "Importées" },
+  { value: "application", label: "Saisies dans l'application" },
+];
+const changeSource = (value) => {
+  source.value = value;
+  queryParams.value.page = 1;
+  fetchCotisations();
+};
+
 const columns = [
   { key: "id", label: "ID", sortable: true },
-  { key: "membre.nom", label: "Membre" },
+  { key: "membre_nom", label: "Membre" },
+  { key: "matricule", label: "Matricule", sortable: true },
   {
     key: "montant",
     label: "Montant",
@@ -100,11 +132,12 @@ const columns = [
     filterable: true,
   },
   {
-    key: "created_at",
-    label: "Créé le",
+    key: "date_paiement",
+    label: "Date de paiement",
     sortable: true,
-    formatter: (value) => new Date(value).toLocaleDateString("fr-FR"),
+    formatter: (value) => (value ? new Date(value).toLocaleDateString("fr-FR") : "-"),
   },
+  { key: "source", label: "Source" },
 ];
 
 const formatMontant = (montant, devise) => {
@@ -121,7 +154,8 @@ const getModePaiement = (mode) => {
     3: "Chèque",
     4: "Mobile Money",
   };
-  return modes[mode] || "Inconnu";
+  // Imported rows carry the mode as text ("Banque").
+  return modes[mode] || mode || "Inconnu";
 };
 
 const ucFirst = (str) => {
@@ -151,11 +185,18 @@ const fetchCotisations = async () => {
     Object.entries(queryParams.value.filters).forEach(([key, value]) => {
       if (value) {
         params[`filter[${key}]`] = value;
+        // /cotisations reads its filters by name (statut, devise, mode_paiement).
+        params[key] = value;
       }
     });
 
+    if (source.value) {
+      params.source = source.value;
+    }
+
     let response = null;
-    if (!auth.hasAnyRole("admin")) {
+    // Tout le personnel voit toutes les cotisations ; un membre ne voit que les siennes.
+    if (!auth.hasAnyRole(["admin", "gestionnaire", "responsable"])) {
       response = await api.get("/mescotisations", { params });
     } else {
       response = await api.get("/cotisations", { params });

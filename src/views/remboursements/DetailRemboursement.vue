@@ -66,6 +66,7 @@
                   <th>#</th>
                   <th>Date échéance</th>
                   <th>Montant prévu</th>
+                  <th>Pénalité</th>
                   <th>Montant payé</th>
                   <th>Date paiement</th>
                   <th>Statut</th>
@@ -77,6 +78,9 @@
                   <td>{{ echeance.numero_echeance }}</td>
                   <td>{{ formatDateShort(echeance.date_echeance) }}</td>
                   <td>{{ formatCurrency(echeance.montant_prevu) }}</td>
+                  <td :class="{ 'text-danger fw-semibold': Number(echeance.penalite) > 0 }">
+                    {{ Number(echeance.penalite) > 0 ? formatCurrency(echeance.penalite) : '-' }}
+                  </td>
                   <td>{{ echeance.montant_paye ? formatCurrency(echeance.montant_paye) : '-' }}</td>
                   <td>{{ echeance.date_paiement ? formatDateShort(echeance.date_paiement) : '-' }}</td>
                   <td>
@@ -205,7 +209,10 @@ const showApproveModal = ref(false);
 
 // What is still due on one installment (planned minus already paid).
 const resteDu = (echeance) =>
-  Math.max(0, Number(echeance?.montant_prevu || 0) - Number(echeance?.montant_paye || 0));
+  Math.max(
+    0,
+    Number(echeance?.montant_prevu || 0) + Number(echeance?.penalite || 0) - Number(echeance?.montant_paye || 0),
+  );
 const showFreePayModal = ref(false);
 const selectedRemboursement = ref(null);
 const freePayAmount = ref(null);

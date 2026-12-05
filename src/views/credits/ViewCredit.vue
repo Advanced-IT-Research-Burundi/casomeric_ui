@@ -182,6 +182,10 @@
                 </span>
                 <span class="fw-bold" v-else>-</span>
               </div>
+              <div class="col-md-3" v-if="Number(credit.total_penalites) > 0">
+                <small class="text-muted d-block">Pénalités de retard</small>
+                <span class="fw-bold text-danger">{{ formatCurrency(credit.total_penalites) }}</span>
+              </div>
               <div class="col-md-3">
                 <small class="text-muted d-block">Échéances restantes / en retard</small>
                 <span class="fw-bold">{{ credit.echeances_restantes }}</span> /
@@ -198,6 +202,7 @@
                     <th>N°</th>
                     <th>Date d'échéance</th>
                     <th class="text-end">Montant prévu</th>
+                    <th class="text-end">Pénalité</th>
                     <th class="text-end">Montant payé</th>
                     <th>Date de paiement</th>
                     <th>Statut</th>
@@ -212,6 +217,37 @@
                     <td>{{ e.numero_echeance }}</td>
                     <td>{{ formatDate(e.date_echeance) }}</td>
                     <td class="text-end">{{ formatCurrency(e.montant_prevu) }}</td>
+                    <td class="text-end text-nowrap">
+                      <template v-if="penaliteEnEdition === e.id">
+                        <input
+                          v-model.number="nouvellePenalite"
+                          type="number"
+                          min="0"
+                          class="form-control form-control-sm d-inline-block text-end"
+                          style="width: 110px"
+                          aria-label="Nouvelle pénalité"
+                        />
+                        <button class="btn btn-sm btn-success ms-1" :disabled="enregistrement" @click="enregistrerPenalite(e)" title="Enregistrer">
+                          <i class="bi bi-check-lg"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary ms-1" @click="penaliteEnEdition = null" title="Annuler">
+                          <i class="bi bi-x-lg"></i>
+                        </button>
+                      </template>
+                      <template v-else>
+                        <span :class="{ 'text-danger fw-semibold': Number(e.penalite) > 0 }">
+                          {{ Number(e.penalite) > 0 ? formatCurrency(e.penalite) : "-" }}
+                        </span>
+                        <button
+                          v-if="estPersonnel && e.statut !== 'paye' && Number(e.penalite) > 0"
+                          class="btn btn-sm btn-link p-0 ms-1"
+                          @click="modifierPenalite(e)"
+                          title="Modifier ou annuler la pénalité"
+                        >
+                          <i class="bi bi-pencil"></i>
+                        </button>
+                      </template>
+                    </td>
                     <td class="text-end">{{ formatCurrency(e.montant_paye) }}</td>
                     <td>{{ formatDate(e.date_paiement) }}</td>
                     <td>
@@ -223,6 +259,106 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prolongation -->
+      <div class="col-12 mb-3" v-if="peutVoirProlongation">
+        <div class="card shadow-sm border-0">
+          <div class="card-header bg-white py-3">
+            <h5 class="mb-0 text-primary fw-bold">
+              <i class="bi bi-calendar-plus me-2"></i>Prolongation du remboursement
+            </h5>
+          </div>
+          <div class="card-body">
+            <form v-if="peutDemanderProlongation" class="row g-3 align-items-end mb-3" @submit.prevent="demanderProlongation">
+              <div class="col-sm-4 col-md-3">
+                <label for="mois_supplementaires" class="form-label">Mois supplémentaires</label>
+                <input
+                  id="mois_supplementaires"
+                  v-model.number="demande.mois_supplementaires"
+                  type="number"
+                  min="1"
+                  max="60"
+                  class="form-control"
+                  required
+                />
+              </div>
+              <div class="col-sm-8 col-md-6">
+                <label for="motif_prolongation" class="form-label">Motif (facultatif)</label>
+                <input id="motif_prolongation" v-model="demande.motif" type="text" class="form-control" maxlength="1000" />
+              </div>
+              <div class="col-md-3 d-grid">
+                <button type="submit" class="btn btn-primary" :disabled="enregistrement || !demande.mois_supplementaires">
+                  <i class="bi bi-send me-1"></i>Demander
+                </button>
+              </div>
+              <div class="col-12" v-if="apercu">
+                <div class="alert alert-light border mb-0 small">
+                  Reste dû aujourd'hui : <strong>{{ formatCurrency(credit.montant_restant) }}</strong>.
+                  Supplément de {{ tauxProlongation }} % par année de prolongation commencée
+                  ({{ apercu.annees }} an{{ apercu.annees > 1 ? "s" : "" }}) :
+                  <strong>{{ formatCurrency(apercu.supplement) }}</strong>.
+                  Nouveau reste dû : <strong>{{ formatCurrency(apercu.nouveauReste) }}</strong>
+                  en {{ apercu.echeances }} mensualités d'environ <strong>{{ formatCurrency(apercu.mensualite) }}</strong>.
+                  <span class="text-muted">Le montant exact est calculé à l'approbation.</span>
+                </div>
+              </div>
+            </form>
+            <p v-else-if="demandeEnAttente" class="text-muted mb-3">
+              <i class="bi bi-hourglass-split me-1"></i>Une demande de prolongation est en attente de décision.
+            </p>
+
+            <div class="table-responsive" v-if="prolongations.length">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Date</th>
+                    <th>Durée</th>
+                    <th>Motif</th>
+                    <th class="text-end">Supplément</th>
+                    <th class="text-end">Reste dû après</th>
+                    <th>Statut</th>
+                    <th v-if="peutDecider"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in prolongations" :key="p.id">
+                    <td>{{ formatDate(p.created_at) }}</td>
+                    <td>+{{ p.mois_supplementaires }} mois</td>
+                    <td>
+                      {{ p.motif || "-" }}
+                      <small v-if="p.commentaire" class="d-block text-muted">Décision : {{ p.commentaire }}</small>
+                    </td>
+                    <td class="text-end">{{ formatCurrency(p.supplement) }}</td>
+                    <td class="text-end">{{ p.montant_restant_apres ? formatCurrency(p.montant_restant_apres) : "-" }}</td>
+                    <td>
+                      <span class="badge" :class="getProlongationBadge(p.statut)">{{ formatStatus(p.statut) }}</span>
+                    </td>
+                    <td v-if="peutDecider" class="text-end text-nowrap">
+                      <template v-if="p.statut === 'en_attente'">
+                        <input
+                          v-model="commentaireDecision"
+                          type="text"
+                          class="form-control form-control-sm d-inline-block me-1"
+                          style="width: 180px"
+                          placeholder="Commentaire (facultatif)"
+                          aria-label="Commentaire de la décision"
+                        />
+                        <button class="btn btn-sm btn-success me-1" :disabled="enregistrement" @click="deciderProlongation(p, 'approuver')">
+                          <i class="bi bi-check-lg me-1"></i>Approuver
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" :disabled="enregistrement" @click="deciderProlongation(p, 'rejeter')">
+                          <i class="bi bi-x-lg me-1"></i>Refuser
+                        </button>
+                      </template>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else-if="!peutDemanderProlongation" class="text-muted mb-0">Aucune demande de prolongation.</p>
           </div>
         </div>
       </div>
@@ -241,14 +377,28 @@
 </template>
 
 <script setup>
-import { onMounted, computed } from "vue";
+import { onMounted, computed, ref } from "vue";
 import { useRoute } from "vue-router";
+import { useToast } from "vue-toastification";
 import api from "../../services/api";
 import { useStore } from "vuex";
+import useAuthStore from "../../stores/auth";
 import { exportExcel, exportPdf, formatMontant, formatDateExport } from "../../utils/useExport";
 
 const route = useRoute();
 const store = useStore();
+const toast = useToast();
+const auth = useAuthStore();
+
+const estPersonnel = computed(() => auth.hasAnyRole(["admin", "gestionnaire", "responsable"]));
+const peutDecider = computed(() => auth.hasAnyRole(["admin", "responsable"]));
+const enregistrement = ref(false);
+
+const messageErreur = (error, defaut) => {
+  const data = error?.response?.data;
+  const premiere = data?.errors ? Object.values(data.errors).flat()[0] : null;
+  return premiere || data?.message || defaut;
+};
 
 const credit = computed(() => store.state.credit);
 
@@ -258,8 +408,101 @@ const echeances = computed(() =>
   ),
 );
 
+// Ce qui reste dû sur une échéance, pénalité de retard comprise.
 const resteEcheance = (e) =>
-  Math.max(0, parseFloat(e.montant_prevu || 0) - parseFloat(e.montant_paye || 0));
+  Math.max(
+    0,
+    parseFloat(e.montant_prevu || 0) + parseFloat(e.penalite || 0) - parseFloat(e.montant_paye || 0),
+  );
+
+// Pénalités : le personnel peut modifier ou annuler celle d'une échéance non payée.
+const penaliteEnEdition = ref(null);
+const nouvellePenalite = ref(0);
+const modifierPenalite = (e) => {
+  penaliteEnEdition.value = e.id;
+  nouvellePenalite.value = parseFloat(e.penalite || 0);
+};
+const enregistrerPenalite = async (e) => {
+  enregistrement.value = true;
+  try {
+    await api.post(`/remboursements/${e.id}/penalite`, { penalite: nouvellePenalite.value || 0 });
+    toast.success("Pénalité mise à jour.");
+    penaliteEnEdition.value = null;
+    await chargerCredit();
+  } catch (error) {
+    toast.error(messageErreur(error, "Impossible de modifier la pénalité."));
+  } finally {
+    enregistrement.value = false;
+  }
+};
+
+// Prolongation
+const tauxProlongation = ref(3);
+const demande = ref({ mois_supplementaires: 6, motif: "" });
+const commentaireDecision = ref("");
+const prolongations = computed(() => credit.value?.prolongations || []);
+const demandeEnAttente = computed(() => prolongations.value.some((p) => p.statut === "en_attente"));
+const enRemboursement = computed(() => {
+  const c = credit.value;
+  if (!c || !(parseFloat(c.montant_restant) > 0)) return false;
+  return c.statut === "approuve" || (c.statut === "en_cours" && !!c.date_approbation);
+});
+const estProprietaire = computed(
+  () => !!credit.value?.membre?.user_id && credit.value.membre.user_id === auth.user?.id,
+);
+const peutVoirProlongation = computed(
+  () => (estPersonnel.value || estProprietaire.value) && (enRemboursement.value || prolongations.value.length > 0),
+);
+const peutDemanderProlongation = computed(
+  () => (estPersonnel.value || estProprietaire.value) && enRemboursement.value && !demandeEnAttente.value,
+);
+// Même calcul que l'API (ProlongationService) : taux % du reste dû par année commencée.
+const apercu = computed(() => {
+  const mois = parseInt(demande.value.mois_supplementaires, 10);
+  if (!credit.value || !(mois > 0)) return null;
+  const reste = parseFloat(credit.value.montant_restant) || 0;
+  const annees = Math.ceil(mois / 12);
+  const supplement = Math.round((reste * tauxProlongation.value * annees) / 100);
+  const ouvertes = echeances.value.filter((e) => e.statut !== "paye" && !(parseFloat(e.montant_paye) > 0)).length;
+  const nombre = Math.max(1, ouvertes + mois);
+  return {
+    annees,
+    supplement,
+    nouveauReste: reste + supplement,
+    echeances: nombre,
+    mensualite: Math.round((reste + supplement) / nombre),
+  };
+});
+const demanderProlongation = async () => {
+  enregistrement.value = true;
+  try {
+    await api.post(`/credits/${credit.value.id}/prolongations`, demande.value);
+    toast.success("Demande de prolongation envoyée.");
+    demande.value = { mois_supplementaires: 6, motif: "" };
+    await chargerCredit();
+  } catch (error) {
+    toast.error(messageErreur(error, "Impossible d'envoyer la demande."));
+  } finally {
+    enregistrement.value = false;
+  }
+};
+const deciderProlongation = async (p, action) => {
+  enregistrement.value = true;
+  try {
+    const res = await api.post(`/prolongations/${p.id}/${action}`, {
+      commentaire: commentaireDecision.value || null,
+    });
+    toast.success(res?.message || "Décision enregistrée.");
+    commentaireDecision.value = "";
+    await chargerCredit();
+  } catch (error) {
+    toast.error(messageErreur(error, "Impossible d'enregistrer la décision."));
+  } finally {
+    enregistrement.value = false;
+  }
+};
+const getProlongationBadge = (statut) =>
+  ({ en_attente: "bg-warning text-dark", approuve: "bg-success", rejete: "bg-danger" })[statut] || "bg-secondary";
 
 // Première échéance non soldée, dans l'ordre des dates.
 const prochaineEcheance = computed(() =>
@@ -322,6 +565,7 @@ const exporterEcheancier = (format) => {
     { label: "N°", value: (e) => e.numero_echeance },
     { label: "Date d'échéance", value: (e) => formatDateExport(e.date_echeance) },
     { label: "Montant prévu", value: (e) => parseFloat(e.montant_prevu) || 0, pdf: (e) => formatMontant(e.montant_prevu) },
+    { label: "Pénalité", value: (e) => parseFloat(e.penalite) || 0, pdf: (e) => formatMontant(e.penalite) },
     { label: "Montant payé", value: (e) => parseFloat(e.montant_paye) || 0, pdf: (e) => formatMontant(e.montant_paye) },
     { label: "Date de paiement", value: (e) => formatDateExport(e.date_paiement) },
     { label: "Statut", value: (e) => formatStatus(e.statut) },
@@ -340,6 +584,7 @@ const exporterEcheancier = (format) => {
       ["Taux / durée", `${c.taux_interet} % sur ${c.duree_mois} mois`],
       ["Total à rembourser", formatMontant(c.montant_total_rembourser)],
       ["Déjà payé", formatMontant(c.montant_deja_paye)],
+      ["Pénalités de retard", formatMontant(c.total_penalites)],
       ["Solde restant dû", formatMontant(c.montant_restant)],
       [
         "Prochaine échéance",
@@ -352,13 +597,33 @@ const exporterEcheancier = (format) => {
   });
 };
 
-onMounted(async () => {
+const chargerCredit = async () => {
   try {
     const response = await api.get(`/credits/${route.params.id}`);
     store.state.credit = response.data;
   } catch (error) {
     console.error("Erreur lors du chargement du crédit:", error);
   }
+};
+
+const chargerTauxProlongation = async () => {
+  try {
+    const res = await api.get("/configurations");
+    const settings = res.data?.data || res.data || [];
+    const taux = Array.isArray(settings) ? settings.find((s) => s.cle === "taux_prolongation_credit") : null;
+    if (taux && !isNaN(parseFloat(taux.valeur))) {
+      tauxProlongation.value = parseFloat(taux.valeur);
+    }
+  } catch (error) {
+    console.error("Erreur lors du chargement du taux de prolongation:", error);
+  }
+};
+
+onMounted(() => {
+  // Ne pas afficher le crédit précédemment ouvert pendant le chargement.
+  store.state.credit = null;
+  chargerCredit();
+  chargerTauxProlongation();
 });
 </script>
 
