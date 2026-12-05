@@ -21,6 +21,26 @@
                 placeholder="Rechercher..."
               />
             </div>
+            <select
+              class="form-select w-auto"
+              v-model="statutFilter"
+              @change="fetchMembers(1)"
+              title="Filtrer par statut"
+            >
+              <option value="actif">Actifs</option>
+              <option value="inactif">Inactifs</option>
+              <option value="suspendu">Suspendus</option>
+              <option value="">Tous les statuts</option>
+            </select>
+            <select
+              class="form-select w-auto"
+              v-model="sortOrder"
+              @change="fetchMembers(1)"
+              title="Ordre d'affichage"
+            >
+              <option value="desc">Derniers ajoutés</option>
+              <option value="asc">Premiers ajoutés</option>
+            </select>
             <button
               class="btn btn-primary text-nowrap"
               @click="openModal('create')"
@@ -510,6 +530,9 @@ const toast = useToast();
 const loading = ref(false);
 const formLoading = ref(false);
 const searchQuery = ref("");
+// Par défaut : membres actifs, les derniers ajoutés en premier.
+const statutFilter = ref("actif");
+const sortOrder = ref("desc");
 const categories = ref([]);
 
 // Modal control
@@ -557,7 +580,10 @@ onMounted(async () => {
 const fetchMembers = async (page = 1) => {
   loading.value = true;
   try {
-    const params = { page };
+    const params = { page, sort_order: sortOrder.value };
+    if (statutFilter.value) {
+      params.statut = statutFilter.value;
+    }
     if (searchQuery.value) {
       params.search = searchQuery.value;
     }

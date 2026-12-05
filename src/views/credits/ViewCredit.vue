@@ -45,12 +45,21 @@
             <h5 class="mb-0 text-primary fw-bold">
               <i class="bi bi-cash-stack me-2"></i>Détails du Crédit
             </h5>
-            <span
-              class="badge rounded-pill"
-              :class="getStatusBadge(credit.statut)"
-            >
-              {{ formatStatus(credit.statut) }}
-            </span>
+            <div class="d-flex align-items-center gap-2">
+              <span
+                class="badge rounded-pill"
+                :class="getStatusBadge(credit.statut)"
+              >
+                {{ formatStatus(credit.statut) }}
+              </span>
+              <button
+                class="btn btn-sm btn-outline-dark"
+                @click="imprimerDemandeCredit(credit)"
+                title="Imprimer la fiche de demande de crédit"
+              >
+                <i class="bi bi-printer me-1"></i>Imprimer la demande
+              </button>
+            </div>
           </div>
           <div class="card-body">
             <div class="row g-3">
@@ -384,6 +393,9 @@ import api from "../../services/api";
 import { useStore } from "vuex";
 import useAuthStore from "../../stores/auth";
 import { exportExcel, exportPdf, formatMontant, formatDateExport } from "../../utils/useExport";
+import useFichesImpression from "../../utils/useFichesImpression";
+
+const { imprimerDemandeCredit } = useFichesImpression();
 
 const route = useRoute();
 const store = useStore();

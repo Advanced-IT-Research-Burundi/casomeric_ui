@@ -5,9 +5,18 @@
       <h2 class="mb-0">
         <i class="fas fa-hands-helping me-2"></i>Détails de l'Assistance
       </h2>
-      <router-link to="/mesAssistances" class="btn btn-outline-secondary">
-        <i class="fas fa-arrow-left me-2"></i>Retour à la liste
-      </router-link>
+      <div class="d-flex gap-2">
+        <button
+          v-if="assistance"
+          class="btn btn-outline-dark"
+          @click="imprimerDemandeAssistance(assistance)"
+        >
+          <i class="fas fa-print me-2"></i>Imprimer la demande
+        </button>
+        <router-link to="/mesAssistances" class="btn btn-outline-secondary">
+          <i class="fas fa-arrow-left me-2"></i>Retour à la liste
+        </router-link>
+      </div>
     </div>
 
     <!-- Loading State -->
@@ -341,6 +350,9 @@ import api from "../../services/api";
 import { useStore } from "vuex";
 import { onMounted, computed, ref } from "vue";
 import { useToast } from "vue-toastification";
+import useFichesImpression from "../../utils/useFichesImpression";
+
+const { imprimerDemandeAssistance } = useFichesImpression();
 
 const route = useRoute();
 const router = useRouter();

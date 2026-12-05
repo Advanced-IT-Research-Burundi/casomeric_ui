@@ -58,6 +58,14 @@
               <i class="fas fa-eye"></i>
             </button>
 
+            <button
+              class="btn btn-outline-dark btn-sm"
+              @click="imprimerDemandeAssistance(item)"
+              title="Imprimer la fiche de demande / validation"
+            >
+              <i class="fas fa-print"></i>
+            </button>
+
             <!-- Approve / reject: gestionnaire on "en attente";
                  responsable / admin on "en attente" and "en cours" (final approval) -->
             <template v-if="canDecide(item)">
@@ -267,6 +275,9 @@ import router from "../../router";
 import useAuthStore from "../../stores/auth";
 import { useToast } from "vue-toastification";
 import { Modal } from "bootstrap";
+import useFichesImpression from "../../utils/useFichesImpression";
+
+const { imprimerDemandeAssistance } = useFichesImpression();
 
 const store = useStore();
 const auth = useAuthStore();
